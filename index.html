@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Robô Desenhista – Mostrabot</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box; margin: 0; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :root {
+      --bg:     #0d1117;
+      --surf:   #161b22;
+      --surf2:  #21262d;
+      --border: #30363d;
+      --text:   #f0f6fc;
+      --muted:  #8b949e;
+      --blue:   #58a6ff;
+      --purple: #bc8cff;
+      --green:  #56d364;
+      --teal:   #4cc9f0;
+      --pink:   #f72585;
+      --orange: #ffa657;
+      --red:    #ff7b72;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Nunito', sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── HEADER ─────────────────────────────── */
+    header {
+      flex-shrink: 0;
+      background: var(--surf);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .logo { display: flex; align-items: center; gap: 8px; }
+    h1 {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(14px, 4vw, 20px);
+      background: linear-gradient(90deg, var(--blue), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .badge {
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 20px; padding: 3px 10px;
+      font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap;
+    }
+
+    /* ── LAYOUT ─────────────────────────────── */
+    .app-body { flex: 1; display: flex; flex-direction: column; }
+    @media (min-width: 680px) {
+      body { height: 100dvh; overflow: hidden; }
+      .app-body { flex-direction: row; height: calc(100dvh - 46px); overflow: hidden; }
+    }
+
+    /* ── CANVAS AREA ─────────────────────────── */
+    .canvas-area {
+      display: flex; flex-direction: column;
+      align-items: center; padding: 10px 10px 6px; gap: 7px;
+    }
+    @media (min-width: 680px) {
+      .canvas-area { flex: 1; justify-content: center; overflow: hidden; }
+    }
+
+    /* Column: canvas + controls share same width */
+    .canvas-col {
+      display: flex; flex-direction: column; gap: 7px;
+      width: min(calc(100vw - 20px), 355px);
+    }
+    @media (min-width: 680px) {
+      .canvas-col { width: min(calc(100dvh - 172px), 430px); }
+    }
+
+    .canvas-wrapper {
+      position: relative; width: 100%; aspect-ratio: 1;
+      border-radius: 12px; overflow: hidden;
+      border: 2px solid var(--border);
+      box-shadow: 0 0 0 1px rgba(88,166,255,.15), 0 8px 32px rgba(0,0,0,.55);
+      background: #fff; flex-shrink: 0;
+    }
+
+    #gameCanvas { display: block; width: 100%; height: 100%; }
+
+    /* ── SUCCESS BANNER ─── slim bar at top of canvas,
+          artwork REMAINS FULLY VISIBLE below it ──────── */
+    .success-banner {
+      position: absolute; top: 0; left: 0; right: 0;
+      background: rgba(10,170,70,.95);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      padding: 9px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      z-index: 20;
+      transform: translateY(-110%);
+      transition: transform .38s cubic-bezier(.34,1.56,.64,1);
+      box-shadow: 0 3px 16px rgba(0,160,70,.4);
+    }
+    .success-banner.show { transform: translateY(0); }
+    .sb-left {
+      font-family: 'Fredoka One', cursive;
+      font-size: 15px; color: #fff;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .sb-right { display: flex; gap: 7px; flex-shrink: 0; }
+    .sb-btn {
+      border: none; border-radius: 7px; padding: 5px 12px;
+      font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 12px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .sb-keep { background: rgba(255,255,255,.22); color: #fff; }
+    .sb-new  { background: #fff; color: #086b30; }
+
+    /* ── Controls ─────────────────────────────── */
+    .canvas-controls { display: flex; gap: 7px; }
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 7px 12px; border: none; border-radius: 8px;
+      font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 13px;
+      cursor: pointer; transition: transform .1s, opacity .1s;
+      min-height: 40px; white-space: nowrap; touch-action: manipulation; flex-shrink: 0;
+    }
+    .btn:active { transform: scale(.92); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; transform: none !important; }
+    .btn-run   { background: var(--green);  color: #0d1117; flex: 1; }
+    .btn-step  { background: var(--blue);   color: #0d1117; }
+    .btn-undo  { background: var(--surf2);  color: var(--text);  border: 1px solid var(--border); }
+    .btn-clear { background: var(--surf2);  color: var(--red);   border: 1px solid var(--border); }
+
+    /* ── Info row (speed + pen) ────────────────── */
+    .info-row { display: flex; align-items: center; gap: 7px; }
+    .info-row input[type="range"] { flex: 1; accent-color: var(--blue); cursor: pointer; min-width: 0; }
+    .speed-emoji { font-size: 13px; }
+    .pen-badge {
+      display: flex; align-items: center; gap: 5px;
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 20px; padding: 3px 9px;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .pen-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .pen-dot.up { background: var(--muted); }
+
+    /* ── RIGHT PANEL ─────────────────────────── */
+    .right-panel {
+      display: flex; flex-direction: column;
+      background: var(--surf); border-top: 1px solid var(--border);
+    }
+    @media (min-width: 680px) {
+      .right-panel {
+        border-top: none; border-left: 1px solid var(--border);
+        width: 298px; flex-shrink: 0; overflow: hidden;
+      }
+    }
+
+    .panel-block { padding: 9px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .panel-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); }
+
+    /* ── Sequence ─────────────────────────────── */
+    .seq-list { display: flex; flex-direction: column; gap: 3px; min-height: 42px; max-height: 100px; overflow-y: auto; }
+    @media (min-width: 680px) { .seq-list { max-height: 186px; } }
+
+    .seq-item {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 9px; background: var(--surf2);
+      border-radius: 7px; border-left: 3px solid var(--blue);
+      font-size: 12px; font-weight: 700; user-select: none;
+    }
+    .seq-item.active { background: rgba(88,166,255,.13); box-shadow: 0 0 0 1px rgba(88,166,255,.3); }
+    .seq-num  { font-size: 10px; color: var(--muted); min-width: 14px; text-align: right; }
+    .seq-icon { font-size: 13px; flex-shrink: 0; }
+    .seq-lbl  { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .seq-cp   { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); flex-shrink: 0; }
+    .seq-del  { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; border-radius: 4px; transition: color .15s; flex-shrink: 0; }
+    .seq-del:hover { color: var(--red); }
+    .seq-empty { color: var(--muted); font-size: 12px; text-align: center; padding: 8px; font-style: italic; }
+
+    /* ── Palette ──────────────────────────────── */
+    .palette-block { flex: 1; overflow-y: auto; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }
+    .palette-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+
+    .cmd-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 8px 4px; border: none; border-radius: 10px;
+      cursor: pointer; font-family: 'Nunito', sans-serif;
+      font-weight: 800; font-size: 10px; line-height: 1.2; text-align: center;
+      transition: transform .1s, filter .1s; touch-action: manipulation;
+      min-height: 52px; color: rgba(0,0,0,.82);
+    }
+    .cmd-btn:active { transform: scale(.90); filter: brightness(.86); }
+    .ci { font-size: 18px; line-height: 1; }
+
+    /* Shape buttons: span 2 columns, horizontal layout */
+    .cmd-wide { grid-column: span 2; flex-direction: row; justify-content: flex-start; gap: 9px; padding: 10px 13px; min-height: 48px; }
+    .cmd-wide .ci { font-size: 22px; }
+    .cmd-wide-label { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+    .cmd-wide-label .cn { font-size: 12px; font-weight: 800; }
+    .cmd-wide-label .cs { font-size: 10px; font-weight: 600; opacity: .65; }
+
+    /* Command colors */
+    .c-move    { background: #58a6ff; }
+    .c-left    { background: #bc8cff; }
+    .c-right   { background: #d2a8ff; }
+    .c-color   { background: linear-gradient(135deg,#ff7b72,#ffa657,#ffd700); color: rgba(255,255,255,.9); }
+    .c-thick   { background: #ffa657; }
+    .c-penup   { background: #7ee787; }
+    .c-pendown { background: #56d364; }
+    .c-repeat  { background: #e3b341; }
+    .c-circle  { background: linear-gradient(135deg,#4cc9f0,#4361ee); color: rgba(255,255,255,.9); }
+    .c-ellipse { background: linear-gradient(135deg,#f72585,#7209b7); color: rgba(255,255,255,.9); }
+
+    /* ── MODAL ────────────────────────────────── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.78);
+      z-index: 300;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+      opacity: 0; pointer-events: none; transition: opacity .2s;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal {
+      background: var(--surf); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; width: 100%; max-width: 310px;
+      display: flex; flex-direction: column; gap: 13px;
+      transform: scale(.87) translateY(16px);
+      transition: transform .22s cubic-bezier(.34,1.56,.64,1);
+    }
+    .modal-overlay.open .modal { transform: scale(1) translateY(0); }
+    .modal-title { font-family: 'Fredoka One', cursive; font-size: 20px; color: var(--text); }
+
+    .mf { display: flex; flex-direction: column; gap: 5px; }
+    .mf label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+    .mf input[type="number"], .mf select {
+      width: 100%; padding: 9px 12px; background: var(--surf2);
+      border: 1.5px solid var(--border); border-radius: 8px; color: var(--text);
+      font-family: 'Nunito', sans-serif; font-size: 16px; font-weight: 700; outline: none;
+    }
+    .mf input:focus, .mf select:focus { border-color: var(--blue); }
+    .mf input[type="range"] { width: 100%; accent-color: var(--orange); cursor: pointer; }
+
+    .val-display { text-align: center; font-size: 18px; font-weight: 800; color: var(--text); background: var(--surf2); border-radius: 8px; padding: 4px; }
+
+    .fill-row { display: flex; gap: 7px; }
+    .fill-opt {
+      flex: 1; padding: 8px; border: 1.5px solid var(--border); border-radius: 8px;
+      background: var(--surf2); color: var(--muted);
+      font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 12px;
+      cursor: pointer; text-align: center; transition: all .15s; touch-action: manipulation;
+    }
+    .fill-opt.active { border-color: var(--teal); color: var(--teal); background: rgba(76,201,240,.1); }
+
+    .swatches { display: grid; grid-template-columns: repeat(6,1fr); gap: 7px; }
+    .swatch { aspect-ratio:1; border-radius:50%; border:3px solid transparent; cursor:pointer; transition:transform .15s,border-color .15s; touch-action:manipulation; }
+    .swatch.sel { border-color:#fff; transform:scale(1.18); }
+
+    .modal-footer { display: flex; gap: 8px; }
+    .modal-footer button { flex:1; padding:10px; border:none; border-radius:8px; font-family:'Nunito',sans-serif; font-weight:800; font-size:14px; cursor:pointer; transition:transform .1s; }
+    .modal-footer button:active { transform:scale(.95); }
+    .btn-ok     { background:var(--green); color:#0d1117; }
+    .btn-cancel { background:var(--surf2); color:var(--muted); border:1px solid var(--border); }
+
+    ::-webkit-scrollbar { width:3px; }
+    ::-webkit-scrollbar-track { background:transparent; }
+    ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.6} }
+    .running { animation:pulse 1s infinite; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span style="font-size:22px">🤖</span>
+    <h1>Robô Desenhista</h1>
+  </div>
+  <span class="badge" id="cmdBadge">0 comandos</span>
+</header>
+
+<div class="app-body">
+
+  <!-- ═══ Canvas Area ═══════════════════════════════ -->
+  <div class="canvas-area">
+    <div class="canvas-col">
+
+      <div class="canvas-wrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <!--
+          SUCCESS BANNER
+          Stays at top of canvas as a slim bar.
+          The artwork below stays 100% visible.
+        -->
+        <div class="success-banner" id="successBanner">
+          <div class="sb-left">🎨 Obra concluída!</div>
+          <div class="sb-right">
+            <button class="sb-btn sb-keep" onclick="dismissBanner()">👁 Ver Arte</button>
+            <button class="sb-btn sb-new"  onclick="newDrawing()">✦ Nova Arte</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="canvas-controls">
+        <button class="btn btn-run"  id="runBtn"  onclick="runSequence()">▶ Executar</button>
+        <button class="btn btn-step" id="stepBtn" onclick="stepOnce()" title="Passo a passo">⏭</button>
+        <button class="btn btn-undo"              onclick="undoCmd()"   title="Desfazer">↩</button>
+        <button class="btn btn-clear"             onclick="clearAll()"  title="Limpar tudo">🗑</button>
+      </div>
+
+      <div class="info-row">
+        <span class="speed-emoji">🐢</span>
+        <input type="range" id="speedSlider" min="1" max="10" value="5">
+        <span class="speed-emoji">🐇</span>
+        <div class="pen-badge">
+          <div class="pen-dot" id="penDot"></div>
+          <span id="penLbl">baixo</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ Right Panel ════════════════════════════════ -->
+  <div class="right-panel">
+
+    <div class="panel-block">
+      <div class="panel-label">📋 Sequência</div>
+      <div class="seq-list" id="seqList">
+        <div class="seq-empty">Adicione comandos abaixo 👇</div>
+      </div>
+    </div>
+
+    <div class="palette-block">
+      <div class="panel-label">🎮 Comandos do Mostrabot</div>
+      <div class="palette-grid">
+
+        <button class="cmd-btn c-move"    onclick="addCmd('move')">
+          <span class="ci">🚶</span>Andar
+        </button>
+        <button class="cmd-btn c-left"    onclick="addCmd('left')">
+          <span class="ci">↩️</span>Virar Esq.
+        </button>
+        <button class="cmd-btn c-right"   onclick="addCmd('right')">
+          <span class="ci">↪️</span>Virar Dir.
+        </button>
+        <button class="cmd-btn c-color"   onclick="addCmd('color')">
+          <span class="ci">🎨</span>Cor
+        </button>
+
+        <button class="cmd-btn c-thick"   onclick="addCmd('thickness')">
+          <span class="ci">✏️</span>Espessura
+        </button>
+        <button class="cmd-btn c-penup"   onclick="addCmd('penup')">
+          <span class="ci">⬆️</span>C. Cima
+        </button>
+        <button class="cmd-btn c-pendown" onclick="addCmd('pendown')">
+          <span class="ci">⬇️</span>C. Baixo
+        </button>
+        <button class="cmd-btn c-repeat"  onclick="addCmd('repeat')">
+          <span class="ci">🔁</span>Repetir
+        </button>
+
+        <!-- Wide shape buttons -->
+        <button class="cmd-btn c-circle cmd-wide" onclick="addCmd('circle')">
+          <span class="ci">⭕</span>
+          <span class="cmd-wide-label">
+            <span class="cn">Círculo</span>
+            <span class="cs">raio · contorno · preencher</span>
+          </span>
+        </button>
+
+        <button class="cmd-btn c-ellipse cmd-wide" onclick="addCmd('ellipse')">
+          <span class="ci">🥚</span>
+          <span class="cmd-wide-label">
+            <span class="cn">Elipse</span>
+            <span class="cs">largura × altura · preencher</span>
+          </span>
+        </button>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ MODAL ════════════════════════════════════════ -->
+<div class="modal-overlay" id="modalOverlay" onclick="onBgClick(event)">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle"></div>
+    <div id="modalBody"></div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn-ok"     onclick="confirmModal()">✓ Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  SETUP
+// ══════════════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const SIZE   = 400;
+canvas.width = canvas.height = SIZE;
+
+// Offscreen drawing layer — stores lines/shapes but NOT the robot
+const dl   = document.createElement('canvas');
+dl.width   = dl.height = SIZE;
+const dctx = dl.getContext('2d');
+
+const STEP_PX   = 12;
+const DEF_COLOR = '#e74c3c';
+
+const PALETTE = [
+  '#e74c3c','#e67e22','#f1c40f','#2ecc71',
+  '#3498db','#9b59b6','#1abc9c','#ff69b4',
+  '#ff5722','#607d8b','#4cc9f0','#000000'
+];
+
+// ══════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════
+let robot = { x:SIZE/2, y:SIZE/2, angle:-90, penDown:true, color:DEF_COLOR, thickness:3 };
+let lastX = SIZE/2, lastY = SIZE/2;  // tail of last drawn segment
+
+let sequence     = [];
+let running      = false;
+let stepIdx      = 0;
+let pendingType  = null;
+let pendingFill  = false;
+let pendingColor = DEF_COLOR;
+
+// ══════════════════════════════════════════════════════
+//  GRID
+// ══════════════════════════════════════════════════════
+function drawGrid() {
+  dctx.fillStyle = '#ffffff';
+  dctx.fillRect(0, 0, SIZE, SIZE);
+  dctx.strokeStyle = '#efefef'; dctx.lineWidth = .5;
+  for (let i = 0; i <= SIZE; i += 20) {
+    dctx.beginPath(); dctx.moveTo(i,0); dctx.lineTo(i,SIZE); dctx.stroke();
+    dctx.beginPath(); dctx.moveTo(0,i); dctx.lineTo(SIZE,i); dctx.stroke();
+  }
+  dctx.strokeStyle = '#ddd'; dctx.lineWidth = 1; dctx.setLineDash([5,5]);
+  dctx.beginPath(); dctx.moveTo(SIZE/2,0); dctx.lineTo(SIZE/2,SIZE); dctx.stroke();
+  dctx.beginPath(); dctx.moveTo(0,SIZE/2); dctx.lineTo(SIZE,SIZE/2); dctx.stroke();
+  dctx.setLineDash([]);
+}
+
+// ══════════════════════════════════════════════════════
+//  ROBOT DRAW
+// ══════════════════════════════════════════════════════
+function drawRobot(x, y, angle, color, penDown) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((angle + 90) * Math.PI / 180);
+  const s = 15, r = 3;
+
+  ctx.shadowColor = color; ctx.shadowBlur = 10;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-s/2+r, -s/2);
+  ctx.lineTo(s/2-r,  -s/2); ctx.arcTo(s/2,  -s/2, s/2,  -s/2+r, r);
+  ctx.lineTo(s/2,   s/2-r); ctx.arcTo(s/2,   s/2, s/2-r, s/2,   r);
+  ctx.lineTo(-s/2+r,  s/2); ctx.arcTo(-s/2,  s/2, -s/2,  s/2-r, r);
+  ctx.lineTo(-s/2, -s/2+r); ctx.arcTo(-s/2, -s/2, -s/2+r,-s/2,  r);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = 'white';
+  ctx.beginPath();
+  ctx.arc(-s/4,-2,2.7,0,Math.PI*2);
+  ctx.arc( s/4,-2,2.7,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(0,0,0,.75)';
+  ctx.beginPath();
+  ctx.arc(-s/4+.4,-2.2,1.3,0,Math.PI*2);
+  ctx.arc( s/4+.4,-2.2,1.3,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath();
+  ctx.moveTo(0,-s/2-5); ctx.lineTo(-3.5,-s/2+1); ctx.lineTo(3.5,-s/2+1);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  if (!penDown) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.arc(x,y,12,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+  }
+}
+
+function render() {
+  ctx.clearRect(0,0,SIZE,SIZE);
+  ctx.drawImage(dl,0,0);
+  drawRobot(robot.x,robot.y,robot.angle,robot.color,robot.penDown);
+}
+
+// ══════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════
+function init() {
+  robot = {x:SIZE/2,y:SIZE/2,angle:-90,penDown:true,color:DEF_COLOR,thickness:3};
+  lastX = lastY = SIZE/2;
+  stepIdx = 0;
+  drawGrid(); render(); updatePen(); dismissBanner();
+}
+
+function newDrawing()  { dismissBanner(); init(); }
+function dismissBanner(){ document.getElementById('successBanner').classList.remove('show'); }
+function showBanner()   { document.getElementById('successBanner').classList.add('show'); }
+
+// ══════════════════════════════════════════════════════
+//  ANIMATION HELPERS
+// ══════════════════════════════════════════════════════
+function speedMs() {
+  return Math.max(60, 620 - parseInt(document.getElementById('speedSlider').value) * 58);
+}
+function wait(ms) { return new Promise(r => setTimeout(r,ms)); }
+function ease(t)  { return t<.5 ? 2*t*t : -1+(4-2*t)*t; }
+
+// ── Move (straight line) ──────────────────────────────
+function animMove(tx, ty) {
+  return new Promise(resolve => {
+    const dur=speedMs(), t0=performance.now(), fx=robot.x, fy=robot.y;
+    (function frame(now){
+      const t=Math.min(1,(now-t0)/dur), e=ease(t);
+      const cx=fx+(tx-fx)*e, cy=fy+(ty-fy)*e;
+      if (robot.penDown) {
+        dctx.beginPath();
+        dctx.strokeStyle=robot.color; dctx.lineWidth=robot.thickness;
+        dctx.lineCap=dctx.lineJoin='round';
+        dctx.moveTo(lastX,lastY); dctx.lineTo(cx,cy); dctx.stroke();
+      }
+      lastX=cx; lastY=cy; robot.x=cx; robot.y=cy; render();
+      t<1 ? requestAnimationFrame(frame) : resolve();
+    })(t0);
+  });
+}
+
+// ── Rotate ────────────────────────────────────────────
+function animRotate(fromA, toA) {
+  return new Promise(resolve => {
+    const dur=speedMs()*.55, t0=performance.now();
+    (function frame(now){
+      const t=Math.min(1,(now-t0)/dur);
+      robot.angle=fromA+(toA-fromA)*ease(t); render();
+      t<1 ? requestAnimationFrame(frame) : resolve();
+    })(t0);
+  });
+}
+
+// ── Draw circle outline incrementally ────────────────
+function animCircle(cx, cy, radius) {
+  return new Promise(resolve => {
+    const dur=speedMs()*2.4, t0=performance.now();
+    let lastA=-90;
+    (function frame(now){
+      const t=Math.min(1,(now-t0)/dur), curA=-90+360*t;
+      if (robot.penDown) {
+        const lx=cx+Math.cos(lastA*Math.PI/180)*radius, ly=cy+Math.sin(lastA*Math.PI/180)*radius;
+        const nx=cx+Math.cos(curA *Math.PI/180)*radius, ny=cy+Math.sin(curA *Math.PI/180)*radius;
+        dctx.beginPath(); dctx.strokeStyle=robot.color; dctx.lineWidth=robot.thickness; dctx.lineCap='round';
+        dctx.moveTo(lx,ly); dctx.lineTo(nx,ny); dctx.stroke();
+      }
+      lastA=curA; render();
+      if (t>=1) {
+        // guarantee perfect closure
+        if (robot.penDown) {
+          dctx.beginPath(); dctx.strokeStyle=robot.color; dctx.lineWidth=robot.thickness;
+          dctx.arc(cx,cy,radius,0,Math.PI*2); dctx.stroke();
+        }
+        render(); resolve();
+      } else requestAnimationFrame(frame);
+    })(t0);
+  });
+}
+
+// ── Draw ellipse outline incrementally ───────────────
+function animEllipse(cx, cy, rx, ry) {
+  return new Promise(resolve => {
+    const dur=speedMs()*2.4, t0=performance.now();
+    let lastA=-90;
+    (function frame(now){
+      const t=Math.min(1,(now-t0)/dur), curA=-90+360*t;
+      if (robot.penDown) {
+        const lx=cx+Math.cos(lastA*Math.PI/180)*rx, ly=cy+Math.sin(lastA*Math.PI/180)*ry;
+        const nx=cx+Math.cos(curA *Math.PI/180)*rx, ny=cy+Math.sin(curA *Math.PI/180)*ry;
+        dctx.beginPath(); dctx.strokeStyle=robot.color; dctx.lineWidth=robot.thickness; dctx.lineCap='round';
+        dctx.moveTo(lx,ly); dctx.lineTo(nx,ny); dctx.stroke();
+      }
+      lastA=curA; render();
+      if (t>=1) {
+        // guarantee perfect closure
+        if (robot.penDown) {
+          dctx.beginPath(); dctx.strokeStyle=robot.color; dctx.lineWidth=robot.thickness;
+          dctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2); dctx.stroke();
+        }
+        render(); resolve();
+      } else requestAnimationFrame(frame);
+    })(t0);
+  });
+}
+
+// ── Filled shapes ─────────────────────────────────────
+function drawFilled(cx, cy, rx, ry) {
+  if (!robot.penDown) return;
+  dctx.beginPath();
+  dctx.fillStyle = robot.color;
+  rx===ry ? dctx.arc(cx,cy,rx,0,Math.PI*2) : dctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);
+  dctx.fill(); render();
+}
+
+// ══════════════════════════════════════════════════════
+//  EXECUTE ONE COMMAND
+// ══════════════════════════════════════════════════════
+async function execCmd(cmd) {
+  switch (cmd.type) {
+    case 'move': {
+      const rad=robot.angle*Math.PI/180, px=cmd.value*STEP_PX;
+      const tx=Math.max(2,Math.min(SIZE-2,robot.x+Math.cos(rad)*px));
+      const ty=Math.max(2,Math.min(SIZE-2,robot.y+Math.sin(rad)*px));
+      await animMove(tx,ty); break;
+    }
+    case 'left':  { const fa=robot.angle; await animRotate(fa,fa-cmd.value); break; }
+    case 'right': { const fa=robot.angle; await animRotate(fa,fa+cmd.value); break; }
+    case 'color':
+      robot.color=cmd.value; render(); await wait(150); break;
+    case 'thickness':
+      robot.thickness=cmd.value; await wait(150); break;
+    case 'penup':
+      robot.penDown=false; updatePen(); render(); await wait(150); break;
+    case 'pendown':
+      robot.penDown=true; lastX=robot.x; lastY=robot.y; updatePen(); render(); await wait(150); break;
+    case 'circle':
+      cmd.fill ? (drawFilled(robot.x,robot.y,cmd.radius,cmd.radius), await wait(320))
+               : await animCircle(robot.x,robot.y,cmd.radius);
+      lastX=robot.x; lastY=robot.y; break;
+    case 'ellipse':
+      cmd.fill ? (drawFilled(robot.x,robot.y,cmd.rx,cmd.ry), await wait(320))
+               : await animEllipse(robot.x,robot.y,cmd.rx,cmd.ry);
+      lastX=robot.x; lastY=robot.y; break;
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  RUN FULL SEQUENCE
+// ══════════════════════════════════════════════════════
+async function runSequence() {
+  if (running||!sequence.length) return;
+  running=true; dismissBanner();
+  const rb=document.getElementById('runBtn'), sb=document.getElementById('stepBtn');
+  rb.textContent='⏳ Rodando…'; rb.disabled=sb.disabled=true; rb.classList.add('running');
+  const items=document.querySelectorAll('.seq-item');
+  for (let i=0;i<sequence.length;i++) {
+    items.forEach(el=>el.classList.remove('active'));
+    if (items[i]){ items[i].classList.add('active'); items[i].scrollIntoView({behavior:'smooth',block:'nearest'}); }
+    await execCmd(sequence[i]);
+  }
+  items.forEach(el=>el.classList.remove('active'));
+  running=false; stepIdx=sequence.length;
+  rb.textContent='▶ Executar'; rb.disabled=sb.disabled=false; rb.classList.remove('running');
+  showBanner(); // slim banner — artwork stays visible!
+}
+
+// ══════════════════════════════════════════════════════
+//  STEP ONE AT A TIME
+// ══════════════════════════════════════════════════════
+async function stepOnce() {
+  if (running||stepIdx>=sequence.length) return;
+  running=true; dismissBanner();
+  const rb=document.getElementById('runBtn'), sb=document.getElementById('stepBtn');
+  rb.disabled=sb.disabled=true;
+  const items=document.querySelectorAll('.seq-item');
+  items.forEach(el=>el.classList.remove('active'));
+  if (items[stepIdx]){ items[stepIdx].classList.add('active'); items[stepIdx].scrollIntoView({behavior:'smooth',block:'nearest'}); }
+  await execCmd(sequence[stepIdx++]);
+  running=false; rb.disabled=sb.disabled=false;
+  if (stepIdx>=sequence.length){ items.forEach(el=>el.classList.remove('active')); showBanner(); }
+}
+
+// ══════════════════════════════════════════════════════
+//  SEQUENCE MANAGEMENT
+// ══════════════════════════════════════════════════════
+function renderSeq() {
+  const list=document.getElementById('seqList');
+  if (!sequence.length) {
+    list.innerHTML='<div class="seq-empty">Adicione comandos abaixo 👇</div>';
+  } else {
+    list.innerHTML=sequence.map((cmd,i)=>`
+      <div class="seq-item" style="border-left-color:${cmd.bc}">
+        <span class="seq-num">${i+1}</span>
+        <span class="seq-icon">${cmd.icon}</span>
+        ${cmd.type==='color'?`<span class="seq-cp" style="background:${cmd.value}"></span>`:''}
+        <span class="seq-lbl">${cmd.label}</span>
+        <button class="seq-del" onclick="delCmd(${i})">✕</button>
+      </div>`).join('');
+    list.scrollTop=list.scrollHeight;
+  }
+  const n=sequence.length;
+  document.getElementById('cmdBadge').textContent=n+(n===1?' comando':' comandos');
+  stepIdx=0;
+}
+
+function pushCmd(cmd){ sequence.push(cmd); renderSeq(); }
+function delCmd(i){ if(running)return; sequence.splice(i,1); renderSeq(); }
+function undoCmd(){ if(running||!sequence.length)return; sequence.pop(); renderSeq(); }
+function clearAll(){ if(running)return; sequence=[]; renderSeq(); init(); }
+
+// ══════════════════════════════════════════════════════
+//  ADD COMMAND (opens modal or adds directly)
+// ══════════════════════════════════════════════════════
+function addCmd(type) {
+  if (running) return;
+  pendingType=type; pendingFill=false;
+  const ov=document.getElementById('modalOverlay');
+  const title=document.getElementById('modalTitle');
+  const body=document.getElementById('modalBody');
+
+  if (type==='move') {
+    title.textContent='🚶 Andar';
+    body.innerHTML=`<div class="mf"><label>Quantos passos? (1–20)</label><input type="number" id="mi" value="3" min="1" max="20"></div>`;
+    openModal(); delayFocus('mi');
+
+  } else if (type==='left') {
+    title.textContent='↩️ Virar à Esquerda';
+    body.innerHTML=`<div class="mf"><label>Graus</label><select id="mi"><option>30</option><option>45</option><option>60</option><option selected>90</option><option>120</option><option>180</option></select></div>`;
+    openModal();
+
+  } else if (type==='right') {
+    title.textContent='↪️ Virar à Direita';
+    body.innerHTML=`<div class="mf"><label>Graus</label><select id="mi"><option>30</option><option>45</option><option>60</option><option selected>90</option><option>120</option><option>180</option></select></div>`;
+    openModal();
+
+  } else if (type==='color') {
+    pendingColor=robot.color;
+    title.textContent='🎨 Cor da Caneta';
+    const sw=PALETTE.map(c=>`<div class="swatch${c===pendingColor?' sel':''}" style="background:${c}" onclick="pickColor('${c}',this)"></div>`).join('');
+    body.innerHTML=`<div class="mf"><label>Escolha uma cor</label><div class="swatches">${sw}</div><input type="color" id="mi" value="${pendingColor}" style="width:100%;height:38px;border:none;background:none;cursor:pointer;margin-top:8px" oninput="pickColor(this.value,null)"></div>`;
+    openModal();
+
+  } else if (type==='thickness') {
+    title.textContent='✏️ Espessura da Linha';
+    body.innerHTML=`<div class="mf"><label>Espessura</label><input type="range" id="mi" min="1" max="15" value="${robot.thickness}" oninput="document.getElementById('tv').textContent=this.value+'px'"><div class="val-display" id="tv">${robot.thickness}px</div></div>`;
+    openModal();
+
+  } else if (type==='penup') {
+    pushCmd({type:'penup',label:'Caneta para Cima',icon:'⬆️',bc:'#7ee787'});
+
+  } else if (type==='pendown') {
+    pushCmd({type:'pendown',label:'Caneta para Baixo',icon:'⬇️',bc:'#56d364'});
+
+  } else if (type==='repeat') {
+    if (!sequence.length) return;
+    const max=sequence.length;
+    title.textContent='🔁 Repetir Comandos';
+    body.innerHTML=`
+      <div class="mf"><label>Quantas vezes repetir?</label><input type="number" id="mi" value="2" min="2" max="20"></div>
+      <div class="mf"><label>Últimos quantos comandos? (máx ${max})</label><input type="number" id="mi2" value="${Math.min(max,3)}" min="1" max="${max}"></div>`;
+    openModal(); delayFocus('mi');
+
+  } else if (type==='circle') {
+    title.textContent='⭕ Círculo';
+    body.innerHTML=`
+      <div class="mf"><label>Raio (5–120 px)</label><input type="range" id="mi" min="5" max="120" value="40" oninput="document.getElementById('rv').textContent=this.value+'px'"><div class="val-display" id="rv">40px</div></div>
+      <div class="mf"><label>Modo de desenho</label>
+        <div class="fill-row">
+          <button class="fill-opt active" id="fo-c" onclick="setFill(false,this,'fo-p')">◯ Contorno</button>
+          <button class="fill-opt"        id="fo-p" onclick="setFill(true,this,'fo-c')">● Preenchido</button>
+        </div>
+      </div>`;
+    openModal();
+
+  } else if (type==='ellipse') {
+    title.textContent='🥚 Elipse';
+    body.innerHTML=`
+      <div class="mf"><label>Largura / Raio X (5–150 px)</label><input type="range" id="mi" min="5" max="150" value="60" oninput="document.getElementById('rxv').textContent=this.value+'px'"><div class="val-display" id="rxv">60px</div></div>
+      <div class="mf"><label>Altura / Raio Y (5–150 px)</label><input type="range" id="mi2" min="5" max="150" value="35" oninput="document.getElementById('ryv').textContent=this.value+'px'"><div class="val-display" id="ryv">35px</div></div>
+      <div class="mf"><label>Modo de desenho</label>
+        <div class="fill-row">
+          <button class="fill-opt active" id="fo-c" onclick="setFill(false,this,'fo-p')">◯ Contorno</button>
+          <button class="fill-opt"        id="fo-p" onclick="setFill(true,this,'fo-c')">● Preenchido</button>
+        </div>
+      </div>`;
+    openModal();
+  }
+}
+
+function openModal() { document.getElementById('modalOverlay').classList.add('open'); }
+function delayFocus(id){ setTimeout(()=>{ const el=document.getElementById(id); if(el)el.focus(); },150); }
+
+function setFill(fill, btn, otherId) {
+  pendingFill=fill; btn.classList.add('active');
+  const o=document.getElementById(otherId); if(o)o.classList.remove('active');
+}
+
+function pickColor(c, el) {
+  pendingColor=c;
+  document.querySelectorAll('.swatch').forEach(s=>s.classList.remove('sel'));
+  if(el)el.classList.add('sel');
+  const picker=document.getElementById('mi');
+  if(picker&&picker.type==='color')picker.value=c;
+}
+
+function confirmModal() {
+  const type=pendingType;
+  const mi=document.getElementById('mi');
+  switch(type){
+    case 'move': {
+      const v=Math.max(1,Math.min(20,parseInt(mi.value)||3));
+      pushCmd({type:'move',value:v,label:`Andar ${v} passo${v>1?'s':''}`,icon:'🚶',bc:'#58a6ff'}); break;
+    }
+    case 'left': {
+      const v=parseInt(mi.value);
+      pushCmd({type:'left',value:v,label:`Virar Esq. ${v}°`,icon:'↩️',bc:'#bc8cff'}); break;
+    }
+    case 'right': {
+      const v=parseInt(mi.value);
+      pushCmd({type:'right',value:v,label:`Virar Dir. ${v}°`,icon:'↪️',bc:'#d2a8ff'}); break;
+    }
+    case 'color':
+      pushCmd({type:'color',value:pendingColor,label:'Cor',icon:'🎨',bc:pendingColor}); break;
+    case 'thickness': {
+      const v=parseInt(mi.value);
+      pushCmd({type:'thickness',value:v,label:`Espessura ${v}px`,icon:'✏️',bc:'#ffa657'}); break;
+    }
+    case 'repeat': {
+      const times=Math.max(2,parseInt(mi.value)||2);
+      const count=Math.max(1,parseInt((document.getElementById('mi2')||{}).value)||1);
+      const rep=sequence.slice(-count);
+      for(let i=1;i<times;i++) rep.forEach(cmd=>sequence.push({...cmd}));
+      renderSeq(); break;
+    }
+    case 'circle': {
+      const r=parseInt(mi.value)||40, f=pendingFill;
+      pushCmd({type:'circle',radius:r,fill:f,label:`Círculo r=${r}${f?' ●':' ◯'}`,icon:'⭕',bc:'#4cc9f0'}); break;
+    }
+    case 'ellipse': {
+      const rx=parseInt(mi.value)||60;
+      const ry=parseInt((document.getElementById('mi2')||{}).value)||35;
+      const f=pendingFill;
+      pushCmd({type:'ellipse',rx,ry,fill:f,label:`Elipse ${rx}×${ry}${f?' ●':' ◯'}`,icon:'🥚',bc:'#f72585'}); break;
+    }
+  }
+  closeModal();
+}
+
+function closeModal(){ document.getElementById('modalOverlay').classList.remove('open'); pendingType=null; }
+function onBgClick(e){ if(e.target===document.getElementById('modalOverlay'))closeModal(); }
+
+document.addEventListener('keydown', e=>{
+  const open=document.getElementById('modalOverlay').classList.contains('open');
+  if(open&&e.key==='Enter') { confirmModal(); return; }
+  if(open&&e.key==='Escape'){ closeModal();   return; }
+});
+
+// ══════════════════════════════════════════════════════
+//  PEN STATUS
+// ══════════════════════════════════════════════════════
+function updatePen(){
+  document.getElementById('penDot').className='pen-dot'+(robot.penDown?'':' up');
+  document.getElementById('penLbl').textContent=robot.penDown?'baixo':'cima';
+}
+
+// ══════════════════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════════════════
+init(); renderSeq();
+</script>
+</body>
+</html>
